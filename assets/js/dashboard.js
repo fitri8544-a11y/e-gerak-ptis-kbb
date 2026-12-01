@@ -189,8 +189,16 @@ function refreshDashboard(){
 
         }
 
-        switch(staff.status){
+        const movementStatus =
+            String(staff.currentStatus ?? "").trim().toLowerCase() ||
+            String(staff.status ?? "").trim().toLowerCase();
 
+        switch (movementStatus) {
+
+            case "outsideschool":
+            case "meeting":
+            case "course":
+            case "hrmis":
             case "bertugas":
 
                 outside++;
