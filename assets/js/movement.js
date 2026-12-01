@@ -1250,70 +1250,78 @@ renderMovementTable(){
    PAGINATION
 ===================================================== */
 
-renderMovementPagination(){
+renderMovementPagination() {
+    const container = document.getElementById("movementPagination");
+    if (!container) return;
 
-    const container =
-    document.getElementById("movementPagination");
+    container.replaceChildren();
+    container.classList.add("flex-wrap", "items-center");
+    container.setAttribute("role", "navigation");
+    container.setAttribute("aria-label", "Halaman sejarah pergerakan");
 
-    container.innerHTML="";
+    const totalPages = Math.ceil(this.movementList.length / this.rowsPerPage);
+    if (totalPages <= 1) return;
 
-    const totalPages =
+    const current = this.currentPage;
 
-    Math.ceil(
+    const addButton = (label, page, ariaLabel, disabled = false) => {
+        const button = document.createElement("button");
+        const active = typeof label === "number" && page === current;
 
-        this.movementList.length
+        button.type = "button";
+        button.textContent = label;
+        button.setAttribute("aria-label", ariaLabel);
+        button.disabled = disabled;
+        button.className =
+            "min-h-10 min-w-10 rounded-lg px-3 py-2 text-sm font-semibold " +
+            "focus-visible:ring-2 focus-visible:ring-blue-500 " +
+            (active
+                ? "bg-blue-600 text-white"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200") +
+            " disabled:opacity-40 disabled:cursor-not-allowed";
 
-        /
+        if (active) button.setAttribute("aria-current", "page");
 
-        this.rowsPerPage
-
-    );
-
-    if(totalPages<=1){
-
-        return;
-
-    }
-
-    for(
-
-        let i=1;
-
-        i<=totalPages;
-
-        i++
-
-    ){
-
-        const btn =
-        document.createElement("button");
-
-        btn.textContent=i;
-
-        btn.className=
-
-        i===this.currentPage
-
-        ?
-
-        "px-3 py-2 rounded-lg bg-blue-600 text-white"
-
-        :
-
-        "px-3 py-2 rounded-lg bg-slate-200 hover:bg-slate-300";
-
-        btn.onclick=()=>{
-
-            this.currentPage=i;
-
+        button.onclick = () => {
+            if (page === current) return;
+            this.currentPage = page;
             this.renderMovementTable();
-
+            container.querySelector('[aria-current="page"]')?.focus({
+                preventScroll: true
+            });
         };
 
-        container.appendChild(btn);
+        container.appendChild(button);
+    };
 
+    addButton("‹ Sebelum", current - 1, "Halaman sebelumnya", current === 1);
+
+    const pages = new Set([
+        1, 2, current - 1, current, current + 1, totalPages
+    ]);
+
+    let previous = 0;
+    for (const page of [...pages].sort((a, b) => a - b)) {
+        if (page < 1 || page > totalPages) continue;
+
+        if (previous && page - previous > 1) {
+            const gap = document.createElement("span");
+            gap.textContent = "…";
+            gap.className = "px-1 text-slate-500";
+            gap.setAttribute("aria-hidden", "true");
+            container.appendChild(gap);
+        }
+
+        addButton(page, page, `Halaman ${page}`);
+        previous = page;
     }
 
+    addButton(
+        "Seterusnya ›",
+        current + 1,
+        "Halaman seterusnya",
+        current === totalPages
+    );
 },
 
 loadCurrentMovement(){
