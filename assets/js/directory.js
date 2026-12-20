@@ -859,6 +859,10 @@ function getStatusBadge(status){
  CREATE STAFF CARD
 ======================================================*/
 
+function isZoneLeader(staff) {
+    return String(staff.role || "").toUpperCase().includes("KETUA ZON");
+}
+
 function createStaffCard(staff){
 
     const photo =
@@ -962,9 +966,7 @@ border-sky-500">
     </h3>
 
     ${
-        String(staff.role || "")
-            .toUpperCase()
-            .includes("KETUA ZON")
+        isZoneLeader(staff)
             ? `
                 <span class="
                     inline-flex
@@ -1057,6 +1059,7 @@ ${getStatusBadge(staff.currentStatus)}
 ======================================================*/
 
 function renderDirectory(filter="all"){
+    dutiesOpen = false;
 
     currentFilter = filter;
 
@@ -1175,7 +1178,11 @@ ${members.length} Ahli
 
 `;
 
-        members.forEach(staff=>{
+        const orderedMembers = [...members].sort(
+            (a, b) => Number(isZoneLeader(b)) - Number(isZoneLeader(a))
+        );
+
+        orderedMembers.forEach(staff=>{
 
             html += createStaffCard(staff);
 
@@ -1200,6 +1207,7 @@ ${members.length} Ahli
 ======================================================*/
 
 function renderCoordinatorOnly(){
+    dutiesOpen = false;
 
     /* ===============================
        Paparkan semula seksyen penyelaras
@@ -1365,6 +1373,96 @@ function initMobileDirectorySidebar(){
 
 }
 
+let dutiesOpen = false;
+let dutiesRole = "coordinator";
+
+const coordinatorDuties = [
+    ["Sasaran Kerja Utama (SKU)", "Menyelaras Sasaran Kerja Utama (SKU) Juruteknik Komputer (JTK) di bawah seliaan."],
+    ["Sumber Kewangan & Perolehan", "Menyelaras keperluan sumber kewangan bagi tujuan perolehan dan penyelenggaraan peralatan ICT di peringkat sekolah."],
+    ["Penyelarasan Perkhidmatan Teknikal", "Menyelaras JTK bagi pelaksanaan perkhidmatan teknikal ICT Kementerian, Jabatan (JPN), PPD dan sekolah."],
+    ["Laporan Berkala Perkhidmatan", "Menyediakan laporan perkhidmatan teknikal ICT secara berkala bagi membantu memberi input dalam menyediakan keperluan perolehan kelengkapan ICT untuk pengurusan sekolah."],
+    ["Penyeliaan & Pemantauan Operasi", "Menyelaras, menyelia dan memantau aktiviti serta tugasan JTK bagi pengurusan pengoperasian perkhidmatan teknikal ICT di peringkat sekolah."],
+    ["Pegawai Bantuan Teknikal (PBT ICT – ISD)", "Bertindak sebagai Pegawai Bantuan Teknikal ICT (PBT ICT) di peringkat JPN/PPD untuk menyelaras aduan Sistem ISD, menganalisis, mengarahkan JTK dan memantau status aduan sehingga selesai."],
+    ["Penyelenggaraan CM & PM", "Menyelaras, menyelia dan memantau kerja penyelenggaraan pembaikan (Corrective Maintenance) dan pencegahan (Preventive Maintenance) peralatan ICT sekolah."],
+    ["Pelaporan Berkala ke JPN", "Melaporkan tindakan serta tugasan yang dilaksanakan oleh JTK kepada JPN secara berkala."],
+    ["Kerjasama Latihan & Kursus", "Bekerjasama dengan JPN bagi melaksana dan menyelaras latihan atau kursus untuk JTK yang terlibat dalam pelaksanaan pemusatan perkhidmatan teknikal ICT."]
+];
+
+const jtkScopes = [
+    ["Perkhidmatan teknikal ICT yang dirancang", [
+        ["Pemasangan", "Pasang perkakasan, perisian dan aplikasi mengikut keperluan pengguna."],
+        ["Sokongan PdP dan PdT", "Beri sokongan teknikal untuk Pengajaran dan Pembelajaran serta Pengurusan dan Pentadbiran."],
+        ["Latihan teknikal", "Bantu pengguna menggunakan perkakasan ICT, perisian dan aplikasi."],
+        ["Perolehan dan pelupusan", "Bantu penyelaras mengenal pasti keperluan perolehan, penggantian dan pelupusan peralatan ICT sekolah."],
+        ["Laporan kerosakan", "Lapor kerosakan dan bantu memohon penggantian kelengkapan ICT sekolah."],
+        ["Maklumat aset alih", "Bantu menyediakan maklumat aset ICT dan perisian untuk pengurusan sekolah."],
+        ["Khidmat nasihat pelupusan", "Beri nasihat teknikal kepada pengurusan sekolah tentang pelupusan aset ICT."]
+    ]],
+    ["Pembaikan dan penyelenggaraan pencegahan (CM dan PM)", [
+        ["Penyelenggaraan pencegahan (PM)", "Selenggara perkakasan ICT, perisian dan rangkaian secara berkala."],
+        ["Penyelenggaraan pembaikan (CM)", "Laksanakan pembaikan perkakasan ICT, perisian dan rangkaian berdasarkan aduan."],
+        ["Pemantauan pihak ketiga", "Pantau dan sahkan kerja pembaikan serta penyelenggaraan pencegahan oleh pihak ketiga."],
+        ["Laporan PM dalaman", "Sediakan laporan berkala untuk aset ICT yang diselenggara secara dalaman."]
+    ]],
+    ["Sokongan tahap kedua", [
+        ["Analisis dan penyelesaian", "Analisis dan selesaikan isu tahap kedua yang melibatkan perkakasan ICT, perisian dan rangkaian."]
+    ]],
+    ["Maklum balas aduan ISD", [
+        ["Status dan tindakan", "Maklumkan kepada Penyelaras Pasukan tentang tindakan penyelesaian dan status aduan ICT dalam ISD."]
+    ]]
+];
+
+function renderDuties(focusRole = false){
+    const container = document.getElementById("zonesGridContainer");
+    if(!container) return;
+
+    dutiesOpen = true;
+    const coordinator = document.getElementById("coordinatorSection");
+    if(coordinator) coordinator.style.display = "none";
+
+    container.innerHTML = `
+        <section class="space-y-5">
+            <header class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
+                <h2 id="dutiesHeading" tabindex="-1" class="text-2xl font-bold text-slate-900">Bidang Tugas PTIS</h2>
+                <p class="mt-1 text-sm text-slate-600">Rujukan tanggungjawab mengikut peranan dalam pasukan PTIS.</p>
+                <div role="group" aria-label="Pilih peranan" class="mt-4 flex flex-wrap gap-2">
+                    ${[["coordinator", "Penyelaras PTIS (9 Tugas Utama)"], ["jtk", "Juruteknik Komputer (4 Skop)"]].map(([role, label]) => `
+                        <button type="button" data-duty-role="${role}" aria-pressed="${dutiesRole === role}"
+                            class="rounded-lg px-4 py-2 text-sm font-semibold ${dutiesRole === role ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-800"}">${label}</button>
+                    `).join("")}
+                </div>
+            </header>
+            ${dutiesRole === "jtk" ? jtkScopes.map(([title, items], index) => `
+                <article class="rounded-2xl border border-slate-200 bg-white p-5">
+                    <h3 class="font-bold text-slate-900"><span class="mr-2 inline-block rounded-full bg-sky-100 px-3 py-1 text-sm text-sky-800">Skop ${index + 1}</span>${title}</h3>
+                    <div class="mt-4 grid gap-3 md:grid-cols-2">
+                        ${items.map(([name, detail]) => `<div class="rounded-xl bg-slate-50 p-4"><h4 class="font-semibold text-slate-900">${name}</h4><p class="mt-1 text-sm text-slate-700">${detail}</p></div>`).join("")}
+                    </div>
+                </article>
+            `).join("") : `
+                <section aria-labelledby="coordinatorDutiesHeading">
+                    <h3 id="coordinatorDutiesHeading" class="mb-3 font-bold text-slate-900">Senarai Tugas Penyelaras Pasukan Teknikal ICT Sekolah</h3>
+                    <ol class="grid gap-3 md:grid-cols-2">
+                        ${coordinatorDuties.map(([title, detail], index) => `
+                            <li class="flex gap-3 rounded-2xl border border-slate-200 bg-white p-4 ${index === coordinatorDuties.length - 1 ? "md:col-span-2" : ""}">
+                                <span aria-hidden="true" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-100 text-sm font-bold text-teal-900">${index + 1}</span>
+                                <div><h4 class="font-semibold text-slate-900">${title}</h4><p class="mt-1 text-sm text-slate-700">${detail}</p></div>
+                            </li>
+                        `).join("")}
+                    </ol>
+                </section>
+            `}
+        </section>`;
+
+    container.querySelectorAll("[data-duty-role]").forEach(button => {
+        button.onclick = () => {
+            dutiesRole = button.dataset.dutyRole;
+            renderDuties(true);
+        };
+    });
+    if(focusRole) container.querySelector('[aria-pressed="true"]')?.focus();
+}
+
 function initSidebarNavigation(){
 
     /* ==========================
@@ -1407,6 +1505,22 @@ function initSidebarNavigation(){
 
     );
 
+    if(coordinatorButton && !document.getElementById("dutiesNav")){
+        const button = coordinatorButton.cloneNode(false);
+        button.id = "dutiesNav";
+        button.removeAttribute("data-filter-type");
+        button.type = "button";
+        button.textContent = "📋 Bidang Tugas";
+        coordinatorButton.after(button);
+        button.onclick = () => {
+            setActiveSidebar(button);
+            renderDuties();
+            if(window.innerWidth < 1024){
+                document.getElementById("sidebarNav")?.classList.add("hidden");
+            }
+            document.getElementById("dutiesHeading")?.focus();
+        };
+    }
     if(coordinatorButton){
 
         coordinatorButton.onclick=()=>{
@@ -1478,6 +1592,8 @@ function initSearch(){
         "input",
 
         ()=>{
+
+            if(dutiesOpen) return;
 
             currentSearch =
 
@@ -1670,7 +1786,11 @@ onSnapshot(
 
         );
 
-        renderDirectory();
+        if(dutiesOpen){
+            renderDuties();
+        }else{
+            renderDirectory();
+        }
 
         initSidebarNavigation();
 
