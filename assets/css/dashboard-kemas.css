@@ -1,0 +1,111 @@
+/* eGerak PTIS KBB — lapisan gaya untuk bahagian atas dashboard */
+.official-header,
+#egerak-solat,
+.official-notice-grid {
+  --ptis-ink: #142d49;
+  --ptis-line: #dce5ee;
+  --ptis-shadow: 0 8px 24px #142d490d;
+}
+
+header.official-header {
+  border-color: var(--ptis-line);
+  border-top-color: #a78137;
+  border-radius: 20px;
+  background: linear-gradient(115deg, #fff 55%, #eef5fb);
+  box-shadow: var(--ptis-shadow);
+}
+.official-header .official-header-main { padding: clamp(16px, 2vw, 28px); }
+.official-header .official-brand h1 {
+  color: var(--ptis-ink);
+  letter-spacing: -.035em;
+}
+.official-header .official-clock { font-variant-numeric: tabular-nums; }
+.official-header .official-login {
+  min-height: 44px;
+  border-color: #cfdae7;
+  box-shadow: 0 2px 6px #142d490d;
+}
+.official-header .official-header-description {
+  padding-block: 10px;
+  background: #f4f7fb;
+  color: #42556a;
+}
+
+html body #egerak-solat {
+  grid-template-columns: minmax(13rem, 16rem) minmax(0, 1fr);
+  padding: clamp(14px, 1.4vw, 22px);
+  border: 1px solid var(--ptis-line);
+  border-inline-start: 4px solid #a78137;
+  border-radius: 16px;
+  box-shadow: var(--ptis-shadow);
+}
+#egerak-solat .solat-head select { min-height: 40px; }
+#egerak-solat dl.solat-times div {
+  display: grid;
+  place-content: center;
+  min-height: 66px;
+  background: linear-gradient(155deg, #fff, #eef4fb);
+  border-color: var(--ptis-line);
+}
+#egerak-solat dl.solat-times dd { color: var(--ptis-ink); }
+
+.official-notice-grid,
+.official-notice-grid.has-movement-reminder { align-items: stretch; }
+.official-notice-grid > .official-panel {
+  --ptis-accent: #31639c;
+  --ptis-tint: #edf4ff;
+  min-width: 0;
+  border: 1px solid var(--ptis-line);
+  border-top: 3px solid var(--ptis-accent);
+  border-radius: 16px;
+  box-shadow: var(--ptis-shadow);
+}
+.official-notice-grid > .official-panel[aria-labelledby="birthdayTitle"] {
+  --ptis-accent: #946716;
+  --ptis-tint: #fff8e8;
+}
+.official-notice-grid > #movementReminder {
+  --ptis-accent: #20724f;
+  --ptis-tint: #edf9f2;
+}
+.official-notice-grid > #movementReminder.is-pending {
+  --ptis-accent: #aa3152;
+  --ptis-tint: #fff0f4;
+}
+.official-notice-grid > .official-panel .official-panel-heading {
+  min-height: 78px;
+  padding: 14px clamp(14px, 1.35vw, 22px);
+  background: linear-gradient(100deg, var(--ptis-tint), #fff);
+}
+.official-notice-grid > .official-panel .official-section-label { color: var(--ptis-accent); }
+.official-notice-grid > .official-panel .official-panel-heading h2 {
+  color: var(--ptis-ink);
+  overflow-wrap: anywhere;
+}
+.official-notice-grid > .official-panel .official-panel-content {
+  padding: clamp(14px, 1.35vw, 22px);
+  overflow-wrap: anywhere;
+}
+.official-notice-grid :is(#generalAnnouncements, #birthdayAnnouncements) > p:only-child {
+  padding: 12px 14px;
+  border: 1px dashed #ccd9e7;
+  border-radius: 10px;
+  background: #f7f9fc;
+}
+#birthdayAnnouncements > article { flex-wrap: wrap; }
+#movementReminder [data-reminder-list] li { border-radius: 10px; }
+
+@media (min-width: 700px) and (max-width: 1023px) {
+  div.official-notice-grid, div.official-notice-grid.has-movement-reminder { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .official-notice-grid > #movementReminder { grid-column: 1 / -1; }
+}
+@media (max-width: 780px) {
+  html body #egerak-solat { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 699px) {
+  div.official-notice-grid,
+  div.official-notice-grid.has-movement-reminder { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 460px) {
+  #egerak-solat dl.solat-times { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

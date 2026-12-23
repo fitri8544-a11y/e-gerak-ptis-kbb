@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalendar Pergerakan · eGerak PTIS KBB</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#15304f;font:1rem/1.5 system-ui,sans-serif}main{width:min(1120px,calc(100% - 24px));margin:24px auto}a{color:#174997}button{font:inherit;cursor:pointer;color:inherit}button:focus-visible,a:focus-visible{outline:3px solid #2563eb;outline-offset:2px}header,.panel{background:#fff;border:1px solid #dae4ed;border-radius:18px;padding:clamp(12px,3vw,28px);margin-bottom:16px}header{border-top:4px solid #ad8a42}h1,h2,p{margin:.25rem 0}.eyebrow{font-size:.75rem;letter-spacing:.12em;font-weight:800;color:#795b20}.muted{color:#475569}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px}.toolbar button,#today{border:1px solid #c8d6e4;background:#fff;border-radius:9px;padding:7px 12px}.toolbar h2{font-size:clamp(1rem,4vw,1.4rem);text-align:center}.legend{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:12px 0;font-size:.82rem}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(3px,1vw,8px)}.weekday{text-align:center;font-size:.73rem;color:#475569;font-weight:750}.day{min-height:74px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:4px;display:flex;flex-direction:column;align-items:center;gap:3px}.day:hover{background:#eff6ff}.day[aria-pressed=true]{border-color:#2563eb;background:#dbeafe}.day[aria-current=date] .number{color:#174997;text-decoration:underline;font-weight:800}.badge{padding:1px 5px;border-radius:6px;font-size:.72rem;font-weight:700}.move{background:#dbeafe;color:#1e3a8a}.leave{background:#ffe4e6;color:#9f1239}ul{list-style:none;padding:0;margin:10px 0 0}li{padding:10px 0;border-top:1px solid #e2e8f0;overflow-wrap:anywhere}li strong{margin-right:.6rem}@media(max-width:480px){main{margin:12px auto}.day{min-height:66px}.badge{padding-inline:3px;font-size:.65rem}}
+
+.record-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;align-items:start}
+.record-group{margin-top:10px;border:1px solid #dce5ef;border-radius:13px;overflow:hidden;--tint:#f1f5f9;--ink:#334155}
+.record-group h3{margin:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:var(--tint);color:var(--ink);font-size:1rem}
+.record-group ul{margin:0;padding:0 14px}.record-group li:first-child{border-top:0}.record-group .badge{display:inline-block;margin-top:4px}
+.group-leave{--tint:#ffe4e6;--ink:#9f1239}.group-office{--tint:#dcfce7;--ink:#166534}.group-meeting{--tint:#dbeafe;--ink:#1e40af}
+.date-nav{display:flex;flex-wrap:wrap;align-items:end;gap:12px 20px;margin:14px 0 0;padding:14px;background:#f3f7fc;border:1px solid #dbe6f2;border-radius:13px}
+.date-nav form{display:flex;flex:1 1 300px;flex-wrap:wrap;align-items:end;gap:8px;margin:0}
+.date-nav label{display:grid;gap:4px;flex:1 1 96px;font-size:.82rem;font-weight:700}
+.date-nav input,.date-nav select,.date-nav button{min-width:0;min-height:42px;border:1px solid #c8d6e4;border-radius:8px;padding:7px 10px;background:#fff;color:inherit;font:inherit}
+.date-nav .jump{background:#174997;border-color:#174997;color:#fff;font-weight:700}
+.date-nav :is(input,select):focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+.date-nav #today{font-weight:700}
+</style>
+</head>
+<body><main>
+<header><a href="index.html">← Kembali ke Dashboard</a><p class="eyebrow">EGERAK PTIS KBB</p><h1>Kalendar Pergerakan</h1><p class="muted">Pilih tarikh untuk melihat rekod pergerakan dan cuti ahli.</p></header>
+<section class="panel" aria-labelledby="month">
+<div class="toolbar"><button id="prev" type="button" aria-label="Bulan sebelumnya">‹</button><h2 id="month" aria-live="polite"></h2><button id="next" type="button" aria-label="Bulan seterusnya">›</button></div>
+<div class="date-nav" role="group" aria-label="Pilihan tarikh kalendar">
+<form id="date-form"><label for="jump-date">Tarikh<input id="jump-date" type="date" min="0100-01-01" max="9999-12-31" required></label><button class="jump" type="submit">Pilih Tarikh</button></form>
+<form id="month-form"><label for="jump-month">Bulan<select id="jump-month" required></select></label><label for="jump-year">Tahun<input id="jump-year" type="number" inputmode="numeric" min="100" max="9999" step="1" required></label><button class="jump" type="submit">Pilih Bulan</button></form>
+<button id="today" type="button">Hari Ini</button>
+</div>
+<div class="legend"><span class="badge move">P · Rekod pergerakan</span><span class="badge leave">C · Rekod cuti</span></div>
+<div id="calendar" class="calendar"></div>
+</section>
+<section class="panel" aria-labelledby="day-title"><h2 id="day-title"></h2><p id="status" class="muted" role="status">Memuatkan rekod…</p><div id="records" class="record-groups"></div></section>
+</main><script type="module" src="assets/js/kalendar-pergerakan.js"></script></body>
+</html>

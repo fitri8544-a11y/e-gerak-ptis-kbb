@@ -1,3 +1,4 @@
+import { todayMY, activeLeave, hasLeaveRange, dateLabel } from "./leave-range.js";
 /*======================================================
  E-GERAK PTIS KBB V2
  HOME DASHBOARD
@@ -716,7 +717,133 @@ function renderTopMovement(data) {
  LOAD TOP MOVEMENT
 ======================================================*/
 
-onSnapshot(movementsRef, snapshot => {
+const reminderIdentity = value => String(value ?? "").trim();
+const reminderText = value => reminderIdentity(value).replace(/\s+/g, " ").toLowerCase();
+let reminderStaffReady = false;
+let reminderRecordsReady = false;
+const recordedUids = new Set();
+const recordedEmails = new Set();
+const legacyNames = new Set();
+
+function renderMovementReminder() {
+    const noticeGrid = document.querySelector(".official-notice-grid");
+    const fallback = document.getElementById("coordinatorSection");
+    if (!noticeGrid && !fallback) return;
+    let panel = document.getElementById("movementReminder");
+    if (!reminderStaffReady || !reminderRecordsReady) {
+        if (panel) panel.hidden = true;
+        noticeGrid?.classList.remove("has-movement-reminder");
+        return;
+    }
+    const members = staffCache.filter(staff => {
+        const name = reminderText(staff.nama);
+        const uid = reminderIdentity(staff.uid);
+        const email = reminderText(staff.email);
+        return name && (uid || email) && !recordedUids.has(uid) &&
+            !recordedEmails.has(email) && !legacyNames.has(name);
+    }).sort((a, b) => String(a.nama).localeCompare(String(b.nama), "ms-MY"));
+
+    if (!panel) {
+        panel = document.createElement("section");
+        panel.id = "movementReminder";
+        panel.setAttribute("aria-labelledby", "movementReminderTitle");
+        panel.className = "official-panel";
+        panel.innerHTML = `
+            <div class="official-panel-heading reminder-heading">
+                <span class="reminder-icon" aria-hidden="true">
+                    <svg class="reminder-bell" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+                    <svg class="reminder-check" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+                </span>
+                <div>
+                    <p class="official-section-label">TINDAKAN AHLI</p>
+                    <h2 id="movementReminderTitle">Peringatan Pergerakan</h2>
+                </div>
+            </div>
+            <div class="official-panel-content">
+                <span class="reminder-count inline-block rounded-full px-3 py-1 text-xs font-semibold" data-reminder-count role="status"></span>
+                <p class="my-3 text-sm text-slate-600" data-reminder-instruction>Mohon log masuk dan kemas kini rekod pergerakan pertama di eGerak.</p>
+                <ul class="grid max-h-56 gap-2 overflow-y-auto" data-reminder-list aria-label="Ahli belum mempunyai rekod pergerakan"></ul>
+                <p class="mt-2 text-sm text-emerald-800" data-reminder-empty hidden>Semua ahli tersenarai sudah mempunyai rekod pergerakan.</p>
+            </div>`;
+        {
+            const layout = document.createElement("style");
+            layout.textContent = `
+                #movementReminder .reminder-heading { justify-content:flex-start; background:#f0fdf4; }
+                #movementReminder .reminder-icon { display:grid; place-items:center; flex:none; width:42px; height:42px; border-radius:12px; color:#166534; background:#dcfce7; }
+                #movementReminder .reminder-count { color:#166534; background:#dcfce7; }
+                #movementReminder .reminder-bell { display:none; }
+                #movementReminder.is-pending .reminder-heading { background:linear-gradient(100deg,#fff1f2,#fff); }
+                #movementReminder.is-pending .official-section-label { color:#9f1239; }
+                #movementReminder.is-pending .reminder-icon,#movementReminder.is-pending .reminder-count { color:#9f1239; background:#ffe4e6; }
+                #movementReminder.is-pending .reminder-check { display:none; }
+                #movementReminder.is-pending .reminder-bell { display:block; transform-origin:50% 15%; animation:egerak-reminder-ring 2.8s ease-in-out 3; }
+                #movementReminder.is-pending [data-reminder-list] li { border-left:3px solid #fda4af; }
+                @keyframes egerak-reminder-ring { 0%,20%,100%{transform:rotate(0)} 4%,12%{transform:rotate(10deg)} 8%,16%{transform:rotate(-10deg)} }
+                @media (prefers-reduced-motion:reduce) { #movementReminder.is-pending .reminder-bell { animation:none; } }
+                .official-notice-grid.has-movement-reminder { grid-template-columns: minmax(0, 1fr); }
+                @media (min-width: 1024px) {
+                    .official-notice-grid.has-movement-reminder { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+                }
+            `;
+            document.head.append(layout);
+        }
+        if (noticeGrid) {
+            noticeGrid.append(panel);
+        } else {
+            panel.classList.add("mt-8");
+            fallback.before(panel);
+        }
+    }
+    panel.hidden = false;
+    panel.classList.toggle("is-pending", members.length > 0);
+    noticeGrid?.classList.add("has-movement-reminder");
+    const count = panel.querySelector("[data-reminder-count]");
+    const countLabel = members.length ? `${members.length} ahli belum ada rekod` : "Lengkap";
+    if (count.textContent !== countLabel) count.textContent = countLabel;
+    const list = panel.querySelector("[data-reminder-list]");
+    panel.querySelector("[data-reminder-instruction]").hidden = !members.length;
+    list.hidden = !members.length;
+    list.classList.toggle("hidden", !members.length);
+    list.classList.toggle("grid", !!members.length);
+    panel.querySelector("[data-reminder-empty]").hidden = !!members.length;
+    list.replaceChildren(...members.map(staff => {
+        const row = document.createElement("li");
+        row.className = "min-w-0 rounded-xl border border-slate-100 bg-slate-50 px-4 py-3";
+        const name = document.createElement("p");
+        name.className = "break-words text-sm font-bold text-slate-900";
+        name.textContent = staff.nama;
+        const zone = document.createElement("p");
+        zone.className = "mt-1 break-words text-xs text-slate-600";
+        zone.textContent = staff.zone || "PTIS KBB";
+        row.append(name, zone);
+        return row;
+    }));
+}
+
+let scheduledLeave = [];
+let leaveDay;
+function currentStaffStatus(staff, today = todayMY()) {
+    const email = String(staff.email || "").trim().toLowerCase();
+    const onLeave = scheduledLeave.some(row => activeLeave(row, today) &&
+        ((row.uid && row.uid === staff.uid) ||
+        (email && email === String(row.email || "").trim().toLowerCase())));
+    return onLeave ? "leave" : String(staff.currentStatus || "").toLowerCase();
+}
+onSnapshot(movementsRef, { includeMetadataChanges: true }, snapshot => {
+    reminderRecordsReady = !snapshot.metadata.fromCache;
+    recordedUids.clear();
+    recordedEmails.clear();
+    legacyNames.clear();
+    for (const record of snapshot.docs) {
+        const row = record.data();
+        const uid = reminderIdentity(row.uid);
+        const email = reminderText(row.email);
+        const name = reminderText(row.name || row.nama);
+        if (uid) recordedUids.add(uid);
+        if (email) recordedEmails.add(email);
+        if (!uid && !email && name) legacyNames.add(name);
+    }
+    scheduledLeave = snapshot.docs.map(doc => doc.data()).filter(hasLeaveRange);
     const ranking = new Map();
     companionLookup = {};
 
@@ -754,7 +881,7 @@ onSnapshot(movementsRef, snapshot => {
             activity: String(data.activity || "").trim(),
             type: String(data.type || "").trim(),
             location: String(data.location || "").trim(),
-            date: String(data.date || "").trim(),
+            date: hasLeaveRange(data) ? dateLabel(data) : String(data.date || "").trim(),
             time: String(data.time || "").trim()
         });
         member.total = member.tasks.length;
@@ -770,6 +897,11 @@ onSnapshot(movementsRef, snapshot => {
     });
 
     renderTopMovement(topMovementData);
+    refreshRealtimeDashboard();
+    renderMovementReminder();
+}, () => {
+    reminderRecordsReady = false;
+    renderMovementReminder();
 });
 
 /*======================================================
@@ -911,6 +1043,7 @@ let staffCache = [];
 let usersCache = [];
 
 function refreshRealtimeDashboard(){
+    const today = leaveDay = todayMY();
 
     dashboardData.officeMembers = 0;
     dashboardData.activeMovement = 0;
@@ -931,7 +1064,7 @@ function refreshRealtimeDashboard(){
 
         const zone = getZoneKey(staff.zone);
 
-        switch((staff.currentStatus || "").toLowerCase()){
+        switch(currentStaffStatus(staff, today)){
 
     case "office":
 
@@ -1103,7 +1236,7 @@ function updateCoordinatorCard(){
     document.getElementById("coordinatorBadge");
 
     const status =
-    (coordinator.currentStatus || "")
+    currentStaffStatus(coordinator)
     .toLowerCase();
 
     switch(status){
@@ -1180,7 +1313,8 @@ function updateCoordinatorCard(){
 
 }
 
-onSnapshot(staffRef,(snapshot)=>{
+onSnapshot(staffRef, { includeMetadataChanges: true }, (snapshot)=>{
+    reminderStaffReady = !snapshot.metadata.fromCache;
 
     staffCache=[];
 
@@ -1197,7 +1331,10 @@ onSnapshot(staffRef,(snapshot)=>{
     });
 
     refreshRealtimeDashboard();
-
+    renderMovementReminder();
+}, () => {
+    reminderStaffReady = false;
+    renderMovementReminder();
 });
 
 onSnapshot(usersRef,(snapshot)=>{
@@ -1484,7 +1621,7 @@ function renderStatusDetails() {
     };
     const search = (statusSearch.value || "").trim().toLocaleLowerCase("ms-MY");
     const members = staffCache.filter(staff => {
-        const status = (staff.currentStatus || "").toLowerCase();
+        const status = currentStaffStatus(staff);
         if (selectedStatusCard === "office") return status === "office";
         if (selectedStatusCard === "leave") return status === "leave";
         return activeStatuses.includes(status);
@@ -1519,7 +1656,7 @@ function renderStatusDetails() {
         item.className = "status-detail-item";
         addText(item, "h3", staff.nama || "Ahli PTIS");
         addText(item, "p", [staff.role, staff.zone].filter(Boolean).join(" • ") || "—");
-        const status = (staff.currentStatus || "").toLowerCase();
+        const status = currentStaffStatus(staff);
         addText(item, "span", labels[status] || "Tidak diketahui", "status-detail-badge");
         addText(item, "p", "Lokasi: " + (staff.currentLocation || "Tidak dinyatakan"));
         addText(item, "p", "Aktiviti: " + (staff.currentActivity || "Tidak dinyatakan"));
@@ -1570,4 +1707,16 @@ if (statusDialog && statusSearch) {
         selectedStatusCard = null;
         statusCardTrigger?.focus();
     });
+}
+
+setInterval(() => { if (leaveDay !== todayMY()) refreshRealtimeDashboard(); }, 30000);
+
+const calendarActions = document.getElementById("liveMovementTotal")?.parentElement;
+if (calendarActions && !document.getElementById("movementCalendarLink")) {
+    const link = document.createElement("a");
+    link.id = "movementCalendarLink";
+    link.href = "kalendar-pergerakan.html";
+    link.className = "mt-3 inline-block rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500";
+    link.textContent = "Lihat Kalendar →";
+    calendarActions.append(link);
 }

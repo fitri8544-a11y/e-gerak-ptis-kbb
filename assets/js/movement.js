@@ -1,3 +1,4 @@
+import { todayMY, isDateKey, hasLeaveRange, activeLeave, dateLabel } from "./leave-range.js";
 /* =====================================================
    E-GERAK PTIS KBB V2
    Movement Manager V2
@@ -33,7 +34,6 @@ import {
     query,
     where,
     orderBy,
-    limit,
     onSnapshot,
     doc,
     getDoc,
@@ -151,6 +151,27 @@ const MovementManager = {
 
         this.movementLocation = document.getElementById("movementLocation");
         this.movementDate = document.getElementById("movementDate");
+        if (this.movementDate?.parentElement) {
+            const group = this.movementDate.parentElement;
+            this.leaveDateLabel = group.querySelector("label");
+            this.leaveDateLabel?.setAttribute("for", "movementDate");
+            this.leaveEndGroup = document.createElement("div");
+            this.leaveEndGroup.hidden = true;
+            const label = document.createElement("label");
+            label.htmlFor = "movementEndDate";
+            label.textContent = "Tarikh Akhir";
+            label.className = this.leaveDateLabel?.className || "block mb-2";
+            const end = this.leaveEndDate = document.createElement("input");
+            end.type = "date";
+            end.id = "movementEndDate";
+            end.className = this.movementDate.className;
+            this.leaveEndGroup.append(label, end);
+            group.after(this.leaveEndGroup);
+            this.movementDate.addEventListener("change", () => {
+                end.min = this.movementDate.value;
+                if (!end.value || end.value < end.min) end.value = end.min;
+            });
+        }
         this.movementTime = document.getElementById("movementTime");
         this.movementActivity = document.getElementById("movementActivity");
         this.movementNote = document.getElementById("movementNote");
@@ -616,7 +637,7 @@ renderSelectedCompanions(){
         const now = new Date();
 
         const date =
-        now.toISOString().split("T")[0];
+        todayMY();
 
         const time =
         now.toLocaleTimeString(
@@ -628,6 +649,10 @@ renderSelectedCompanions(){
         );
 
         this.movementDate.value=date;
+        if (this.leaveEndDate) {
+            this.leaveEndDate.value = date;
+            this.leaveEndDate.min = date;
+        }
 
         this.movementTime.value=time;
 
@@ -649,6 +674,11 @@ renderSelectedCompanions(){
 
     const activityLabel =
     document.getElementById("activityLabel");
+
+    const isLeave = this.getMovementOption()?.[2] === "leave";
+    if (this.leaveEndGroup) this.leaveEndGroup.hidden = !isLeave;
+    if (this.leaveDateLabel) this.leaveDateLabel.textContent = isLeave ? "Tarikh Mula" : "Tarikh";
+    if (this.movementTime?.parentElement) this.movementTime.parentElement.hidden = isLeave;
 
     if(!container) return;
 
@@ -744,7 +774,15 @@ validateForm(){
         return false;
     }
 
-    if (option[2] === "leave") return true;
+    if (option[2] === "leave") {
+        const start = this.movementDate?.value;
+        const end = this.leaveEndDate?.value;
+        if (!isDateKey(start) || !isDateKey(end) || end < start) {
+            alert("Sila pilih Tarikh Mula dan Tarikh Akhir yang sah. Tarikh Akhir tidak boleh lebih awal.");
+            return false;
+        }
+        return true;
+    }
 
     if (!this.movementLocation.value.trim()) {
         alert("Sila masukkan Lokasi.");
@@ -806,7 +844,8 @@ async saveMovement(){
 
         date:this.movementDate.value,
 
-        time:this.movementTime.value,
+        ...(isLeave ? { endDate: this.leaveEndDate.value } : {}),
+        time:isLeave ? "" : this.movementTime.value,
 
         activity:isLeave ? "" : this.movementActivity.value.trim(),
 
@@ -829,6 +868,11 @@ async saveMovement(){
 
 
 
+    if (isLeave) {
+        movementData.companions = [];
+        movementData.calendar = false;
+    }
+
     await addDoc(
 
         collection(db,"movements"),
@@ -841,6 +885,7 @@ async saveMovement(){
   UPDATE STAFF STATUS
 ==========================================*/
 
+if (!isLeave) {
 const batch = writeBatch(db);
 
 /* Status mengikut jenis pergerakan */
@@ -928,12 +973,13 @@ for(const companion of this.selectedCompanions){
 }
 
 await batch.commit();
+}
 
     /*==========================================
       LIVE LOCATION
     ==========================================*/
 
-    switch(movementType){
+    if (!isLeave || activeLeave(movementData, todayMY())) switch(movementType){
 
         case "outsideSchool":
 
@@ -997,9 +1043,7 @@ loadCurrentStatus(){
 
         where("uid","==",user.uid),
 
-        orderBy("createdAt","desc"),
-
-        limit(1)
+        orderBy("createdAt","desc")
 
     );
 
@@ -1011,8 +1055,10 @@ loadCurrentStatus(){
 
         }
 
-        const data =
-        snapshot.docs[0].data();
+        const records = snapshot.docs.map(doc => doc.data());
+        const today = todayMY();
+        const data = records.find(row => activeLeave(row, today)) ||
+            records.find(row => !hasLeaveRange(row)) || { type: "office" };
 
         const statusMap={
 
@@ -1054,7 +1100,7 @@ loadCurrentStatus(){
         if(statusTime){
 
             statusTime.textContent =
-            data.time || "-";
+            hasLeaveRange(data) ? dateLabel(data) : data.time || "-";
 
         }
 
@@ -1202,7 +1248,7 @@ renderMovementTable(){
 
             <td class="px-5 py-4">
 
-                ${item.date||"-"}
+                ${dateLabel(item)}
 
             </td>
 
@@ -1250,78 +1296,55 @@ renderMovementTable(){
    PAGINATION
 ===================================================== */
 
-renderMovementPagination() {
-    const container = document.getElementById("movementPagination");
-    if (!container) return;
+renderMovementPagination(){
 
-    container.replaceChildren();
-    container.classList.add("flex-wrap", "items-center");
-    container.setAttribute("role", "navigation");
-    container.setAttribute("aria-label", "Halaman sejarah pergerakan");
+    const container =
+    document.getElementById("movementPagination");
 
-    const totalPages = Math.ceil(this.movementList.length / this.rowsPerPage);
-    if (totalPages <= 1) return;
+    container.innerHTML="";
 
-    const current = this.currentPage;
+    const totalPages =
 
-    const addButton = (label, page, ariaLabel, disabled = false) => {
-        const button = document.createElement("button");
-        const active = typeof label === "number" && page === current;
+    Math.ceil(
 
-        button.type = "button";
-        button.textContent = label;
-        button.setAttribute("aria-label", ariaLabel);
-        button.disabled = disabled;
-        button.className =
-            "min-h-10 min-w-10 rounded-lg px-3 py-2 text-sm font-semibold " +
-            "focus-visible:ring-2 focus-visible:ring-blue-500 " +
-            (active
-                ? "bg-blue-600 text-white"
-                : "bg-slate-100 text-slate-700 hover:bg-slate-200") +
-            " disabled:opacity-40 disabled:cursor-not-allowed";
+        this.movementList.length
 
-        if (active) button.setAttribute("aria-current", "page");
+        /
 
-        button.onclick = () => {
-            if (page === current) return;
-            this.currentPage = page;
-            this.renderMovementTable();
-            container.querySelector('[aria-current="page"]')?.focus({
-                preventScroll: true
-            });
-        };
+        this.rowsPerPage
 
-        container.appendChild(button);
-    };
+    );
 
-    addButton("‹ Sebelum", current - 1, "Halaman sebelumnya", current === 1);
+    if(totalPages<=1){
 
-    const pages = new Set([
-        1, 2, current - 1, current, current + 1, totalPages
-    ]);
+        return;
 
-    let previous = 0;
-    for (const page of [...pages].sort((a, b) => a - b)) {
-        if (page < 1 || page > totalPages) continue;
-
-        if (previous && page - previous > 1) {
-            const gap = document.createElement("span");
-            gap.textContent = "…";
-            gap.className = "px-1 text-slate-500";
-            gap.setAttribute("aria-hidden", "true");
-            container.appendChild(gap);
-        }
-
-        addButton(page, page, `Halaman ${page}`);
-        previous = page;
     }
 
-    addButton(
-        "Seterusnya ›",
-        current + 1,
-        "Halaman seterusnya",
-        current === totalPages
-    );
+    container.classList.add("flex-wrap");
+    const current = this.currentPage;
+    const add = (text, page, disabled = false) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = text;
+        btn.disabled = disabled;
+        btn.className = "px-3 py-2 rounded-lg disabled:opacity-40 " +
+            (typeof text === "number" && page === current
+                ? "bg-blue-600 text-white" : "bg-slate-200 hover:bg-slate-300");
+        if (typeof text === "number" && page === current) btn.setAttribute("aria-current", "page");
+        btn.onclick = () => { this.currentPage = page; this.renderMovementTable(); };
+        container.append(btn);
+    };
+    add("‹ Sebelum", current - 1, current <= 1);
+    let previous = 0;
+    for (const page of [...new Set([1, 2, current - 1, current, current + 1, totalPages])].sort((a,b) => a-b)) {
+        if (page < 1 || page > totalPages) continue;
+        if (previous && page - previous > 1) container.append("…");
+        add(page, page);
+        previous = page;
+    }
+    add("Seterusnya ›", current + 1, current >= totalPages);
+
 },
 
 loadCurrentMovement(){
@@ -1343,7 +1366,8 @@ loadCurrentMovement(){
     this.unsubscribeCurrentMovement =
     onSnapshot(movementQuery,(snapshot)=>{
 
-        const latestMovement = {};
+        const latestMovement = Object.create(null);
+        const today = todayMY();
 
         snapshot.forEach(doc=>{
 
@@ -1351,7 +1375,9 @@ loadCurrentMovement(){
 
             console.log("Movement :", data);
 
-            if(!latestMovement[data.uid]){
+            if (hasLeaveRange(data) && !activeLeave(data, today)) return;
+            if (!latestMovement[data.uid] ||
+                (activeLeave(data, today) && !activeLeave(latestMovement[data.uid], today))) {
 
                 latestMovement[data.uid] = data;
 

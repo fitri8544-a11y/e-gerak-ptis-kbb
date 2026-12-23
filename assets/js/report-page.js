@@ -1,3 +1,4 @@
+import { overlaps, dateLabel } from "./leave-range.js";
 /* ======================================================
    E-GERAK PTIS KBB V2
    REPORT PAGE
@@ -192,9 +193,7 @@ async function loadReport(range) {
         const snapshot = await fetchMovements();
         if (request !== requestNumber) return;
         const records = snapshot.docs.map(doc => doc.data()).filter(data =>
-            !range || (typeof data.date === "string" &&
-                /^\d{4}-\d{2}-\d{2}$/.test(data.date) &&
-                data.date >= range.start && data.date <= range.end &&
+            !range || (overlaps(data, range.start, range.end) &&
                 (!range.member || memberKey(data.name) === range.member)));
 
         reportTable.replaceChildren();
@@ -208,7 +207,7 @@ async function loadReport(range) {
             const group = groups.get(data.type);
             if (group) summary[group]++;
             const row = reportTable.insertRow();
-            [index + 1, data.name, badge(data.type), data.location, data.date,
+            [index + 1, data.name, badge(data.type), data.location, dateLabel(data),
                 data.time, data.activity, data.note].forEach(value => {
                 row.insertCell().textContent = value ?? "-";
             });
