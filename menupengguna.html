@@ -621,11 +621,12 @@ box-shadow:
 
 </style>
 
+<link rel="stylesheet" href="assets/css/portal-pengguna-dashboard.css">
+<link rel="stylesheet" href="assets/css/ptis-latar-ict.css">
+
 </head>
 
-<body>
-
-<div class="min-h-screen flex flex-col">
+<body class="ptis-ict-bg">
 
 <!-- ================================= -->
 
@@ -660,6 +661,7 @@ overflow-hidden">
 </header>
 
 <main class="portal-shell portal-main">
+
   <section class="portal-overview" aria-label="Ringkasan pengguna">
     <div class="portal-hero">
       <p class="portal-kicker">SISTEM PENGURUSAN PERGERAKAN</p>
@@ -725,9 +727,25 @@ overflow-hidden">
           <div class="portal-link-top"><span class="portal-num" aria-hidden="true">08</span><span class="portal-tag">Akses peralatan</span></div>
           <h3>Admin Password</h3><p>Rujukan akaun dan kata laluan peralatan ICT untuk tugasan PM/CM.</p><span class="portal-action">Lihat maklumat →</span>
         </a>
+  <a class="portal-link portal-link-log"
+    href="https://logharianptis.web.app/"
+    target="_blank" rel="noopener noreferrer">
+    <div class="portal-link-top">
+      <span class="portal-num" aria-hidden="true">09</span>
+      <span class="portal-tag">Rekod kerja</span>
+    </div>
+    <h3>Log Harian PTIS</h3>
+    <p>Akses sistem untuk merekod dan menyemak tugasan harian PTIS.</p>
+    <span class="portal-action">Buka Log Harian ↗</span>
+  </a>
     </div>
   </section>
 </main>
+
+<footer class="portal-shell portal-footer">
+  <p>Pasukan Teknikal ICT Sekolah (PTIS) • Daerah Kulim Bandar Baharu</p>
+</footer>
+
 </div>
 </div>
 
@@ -1065,6 +1083,8 @@ form.addEventListener("submit", async event => {
     }
 });
 </script>
+
+
 </body>
 
 </html>

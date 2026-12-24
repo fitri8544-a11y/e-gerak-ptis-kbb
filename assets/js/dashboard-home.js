@@ -721,103 +721,100 @@ const reminderIdentity = value => String(value ?? "").trim();
 const reminderText = value => reminderIdentity(value).replace(/\s+/g, " ").toLowerCase();
 let reminderStaffReady = false;
 let reminderRecordsReady = false;
+const reminderMovementTimes = new Map();
 const recordedUids = new Set();
 const recordedEmails = new Set();
 const legacyNames = new Set();
 
+function classifyReminderMovement(last, now) {
+    if (!Number.isFinite(last)) return "missing";
+    const days = Math.floor((now - last) / 86400000);
+    return days >= 3 ? "red" : days === 2 ? "amber" : null;
+}
+
 function renderMovementReminder() {
-    const noticeGrid = document.querySelector(".official-notice-grid");
-    const fallback = document.getElementById("coordinatorSection");
-    if (!noticeGrid && !fallback) return;
+    const grid = document.querySelector(".official-notice-grid");
+    if (!grid) return;
     let panel = document.getElementById("movementReminder");
     if (!reminderStaffReady || !reminderRecordsReady) {
         if (panel) panel.hidden = true;
-        noticeGrid?.classList.remove("has-movement-reminder");
+        grid.classList.remove("has-movement-reminder");
         return;
     }
-    const members = staffCache.filter(staff => {
-        const name = reminderText(staff.nama);
-        const uid = reminderIdentity(staff.uid);
-        const email = reminderText(staff.email);
-        return name && (uid || email) && !recordedUids.has(uid) &&
-            !recordedEmails.has(email) && !legacyNames.has(name);
-    }).sort((a, b) => String(a.nama).localeCompare(String(b.nama), "ms-MY"));
-
+    const groups = {red: [], amber: [], missing: []};
+    const now = Date.now();
+    for (const staff of staffCache) {
+        if (!staff.nama || (!staff.uid && !staff.email)) continue;
+        const last = Math.max(
+            reminderMovementTimes.get("uid:" + reminderIdentity(staff.uid)) ?? -Infinity,
+            reminderMovementTimes.get("email:" + reminderText(staff.email)) ?? -Infinity
+        );
+        const reference = Number.isFinite(last) ? last : (staff.createdAt?.toMillis?.() ?? -Infinity);
+        const group = classifyReminderMovement(reference, now);
+        if (group) groups[group].push({staff, days: Math.floor((now-reference)/86400000), never: !Number.isFinite(last)});
+    }
     if (!panel) {
         panel = document.createElement("section");
         panel.id = "movementReminder";
-        panel.setAttribute("aria-labelledby", "movementReminderTitle");
         panel.className = "official-panel";
+        panel.setAttribute("aria-labelledby", "movementReminderTitle");
         panel.innerHTML = `
-            <div class="official-panel-heading reminder-heading">
-                <span class="reminder-icon" aria-hidden="true">
-                    <svg class="reminder-bell" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
-                    <svg class="reminder-check" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
-                </span>
-                <div>
-                    <p class="official-section-label">TINDAKAN AHLI</p>
-                    <h2 id="movementReminderTitle">Peringatan Pergerakan</h2>
-                </div>
-            </div>
-            <div class="official-panel-content">
-                <span class="reminder-count inline-block rounded-full px-3 py-1 text-xs font-semibold" data-reminder-count role="status"></span>
-                <p class="my-3 text-sm text-slate-600" data-reminder-instruction>Mohon log masuk dan kemas kini rekod pergerakan pertama di eGerak.</p>
-                <ul class="grid max-h-56 gap-2 overflow-y-auto" data-reminder-list aria-label="Ahli belum mempunyai rekod pergerakan"></ul>
-                <p class="mt-2 text-sm text-emerald-800" data-reminder-empty hidden>Semua ahli tersenarai sudah mempunyai rekod pergerakan.</p>
-            </div>`;
-        {
-            const layout = document.createElement("style");
-            layout.textContent = `
-                #movementReminder .reminder-heading { justify-content:flex-start; background:#f0fdf4; }
-                #movementReminder .reminder-icon { display:grid; place-items:center; flex:none; width:42px; height:42px; border-radius:12px; color:#166534; background:#dcfce7; }
-                #movementReminder .reminder-count { color:#166534; background:#dcfce7; }
-                #movementReminder .reminder-bell { display:none; }
-                #movementReminder.is-pending .reminder-heading { background:linear-gradient(100deg,#fff1f2,#fff); }
-                #movementReminder.is-pending .official-section-label { color:#9f1239; }
-                #movementReminder.is-pending .reminder-icon,#movementReminder.is-pending .reminder-count { color:#9f1239; background:#ffe4e6; }
-                #movementReminder.is-pending .reminder-check { display:none; }
-                #movementReminder.is-pending .reminder-bell { display:block; transform-origin:50% 15%; animation:egerak-reminder-ring 2.8s ease-in-out 3; }
-                #movementReminder.is-pending [data-reminder-list] li { border-left:3px solid #fda4af; }
-                @keyframes egerak-reminder-ring { 0%,20%,100%{transform:rotate(0)} 4%,12%{transform:rotate(10deg)} 8%,16%{transform:rotate(-10deg)} }
-                @media (prefers-reduced-motion:reduce) { #movementReminder.is-pending .reminder-bell { animation:none; } }
-                .official-notice-grid.has-movement-reminder { grid-template-columns: minmax(0, 1fr); }
-                @media (min-width: 1024px) {
-                    .official-notice-grid.has-movement-reminder { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-                }
-            `;
-            document.head.append(layout);
-        }
-        if (noticeGrid) {
-            noticeGrid.append(panel);
-        } else {
-            panel.classList.add("mt-8");
-            fallback.before(panel);
-        }
+          <div class="official-panel-heading">
+            <div><p class="official-section-label">TINDAKAN AHLI</p><h2 id="movementReminderTitle">Peringatan Pergerakan</h2></div>
+          </div>
+          <div class="official-panel-content" data-login-list></div>`;
+        const style = document.createElement("style");
+        style.textContent = `
+          .official-notice-grid.has-movement-reminder { grid-template-columns: minmax(0,1fr); }
+          @media(min-width:1024px) { .official-notice-grid.has-movement-reminder { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+          .official-notice-grid #movementReminder[data-tone="red"] { --ptis-accent:#a91c46; --ptis-tint:#fff0f3; border-top:3px solid #a91c46; }
+          .official-notice-grid #movementReminder[data-tone="amber"] { --ptis-accent:#8a5008; --ptis-tint:#fff7df; border-top:3px solid #ad7119; }
+          #movementReminder[data-tone="red"] .official-panel-heading { background:#fff0f3; }
+          #movementReminder[data-tone="amber"] .official-panel-heading { background:#fff7df; }
+          #movementReminder .login-group { --tint:#f1f5f9; --ink:#334155; --line:#cbd5e1; margin-bottom:10px; padding:10px 12px; border-left:3px solid var(--line); border-radius:10px; background:var(--tint); color:var(--ink); }
+          #movementReminder .login-group.red { --tint:#fff1f2; --ink:#9f1239; --line:#e75579; }
+          #movementReminder .login-group.amber { --tint:#fffbeb; --ink:#854d0e; --line:#e4ac39; }
+          #movementReminder .login-group summary { font-weight:700; cursor:pointer; }
+          #movementReminder .login-group ul { max-height:13rem; overflow:auto; margin-top:6px; }
+          #movementReminder .login-group li { padding:5px 0; overflow-wrap:anywhere; }
+        `;
+        document.head.append(style);
+        grid.append(panel);
     }
     panel.hidden = false;
-    panel.classList.toggle("is-pending", members.length > 0);
-    noticeGrid?.classList.add("has-movement-reminder");
-    const count = panel.querySelector("[data-reminder-count]");
-    const countLabel = members.length ? `${members.length} ahli belum ada rekod` : "Lengkap";
-    if (count.textContent !== countLabel) count.textContent = countLabel;
-    const list = panel.querySelector("[data-reminder-list]");
-    panel.querySelector("[data-reminder-instruction]").hidden = !members.length;
-    list.hidden = !members.length;
-    list.classList.toggle("hidden", !members.length);
-    list.classList.toggle("grid", !!members.length);
-    panel.querySelector("[data-reminder-empty]").hidden = !!members.length;
-    list.replaceChildren(...members.map(staff => {
-        const row = document.createElement("li");
-        row.className = "min-w-0 rounded-xl border border-slate-100 bg-slate-50 px-4 py-3";
-        const name = document.createElement("p");
-        name.className = "break-words text-sm font-bold text-slate-900";
-        name.textContent = staff.nama;
-        const zone = document.createElement("p");
-        zone.className = "mt-1 break-words text-xs text-slate-600";
-        zone.textContent = staff.zone || "PTIS KBB";
-        row.append(name, zone);
-        return row;
-    }));
+    panel.dataset.tone = groups.red.length ? "red" : groups.amber.length ? "amber" : "neutral";
+    grid.classList.add("has-movement-reminder");
+    const content = panel.querySelector("[data-login-list]");
+    const open = new Set(Array.from(content.querySelectorAll("details[open]"), node => node.dataset.group));
+    const initial = !content.children.length;
+    const labels = {red:"3 hari atau lebih tiada kemas kini", amber:"2 hari tiada kemas kini", missing:"Tiada rekod pergerakan bertarikh"};
+    const fragment = document.createDocumentFragment();
+    for (const group of ["red", "amber", "missing"]) {
+        const entries = groups[group];
+        if (!entries.length) continue;
+        const details = document.createElement("details");
+        details.dataset.group = group;
+        details.className = "login-group " + group;
+        details.open = open.has(group) || initial;
+        const summary = document.createElement("summary");
+        summary.textContent = labels[group] + " (" + entries.length + ")";
+        const ul = document.createElement("ul");
+        entries.sort((a,b) => a.staff.nama.localeCompare(b.staff.nama,"ms-MY"));
+        for (const {staff,days,never} of entries) {
+            const li = document.createElement("li");
+            li.textContent = staff.nama + (staff.zone ? " · " + staff.zone : "") +
+                (group === "missing" ? "" : " · " + days + " hari" + (never ? " sejak didaftarkan" : ""));
+            ul.append(li);
+        }
+        details.append(summary,ul);
+        fragment.append(details);
+    }
+    if (!fragment.childNodes.length) {
+        const msg = document.createElement("p");
+        msg.textContent = "Tiada ahli tersenarai yang memerlukan peringatan log masuk.";
+        fragment.append(msg);
+    }
+    content.replaceChildren(fragment);
 }
 
 let scheduledLeave = [];
@@ -831,6 +828,7 @@ function currentStaffStatus(staff, today = todayMY()) {
 }
 onSnapshot(movementsRef, { includeMetadataChanges: true }, snapshot => {
     reminderRecordsReady = !snapshot.metadata.fromCache;
+    reminderMovementTimes.clear();
     recordedUids.clear();
     recordedEmails.clear();
     legacyNames.clear();
@@ -839,6 +837,17 @@ onSnapshot(movementsRef, { includeMetadataChanges: true }, snapshot => {
         const uid = reminderIdentity(row.uid);
         const email = reminderText(row.email);
         const name = reminderText(row.name || row.nama);
+        let at = row.createdAt?.toMillis?.();
+        if (!Number.isFinite(at) && typeof row.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.date)) {
+            const clock = typeof row.time === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(row.time) ? row.time : "00:00";
+            const legacy = Date.parse(row.date + "T" + clock + ":00+08:00");
+            if (legacy <= Date.now()) at = legacy;
+        }
+        if (Number.isFinite(at)) {
+            for (const key of [uid && "uid:" + uid, email && "email:" + email]) {
+                if (key) reminderMovementTimes.set(key, Math.max(at, reminderMovementTimes.get(key) ?? -Infinity));
+            }
+        }
         if (uid) recordedUids.add(uid);
         if (email) recordedEmails.add(email);
         if (!uid && !email && name) legacyNames.add(name);
@@ -1356,6 +1365,8 @@ onSnapshot(usersRef,(snapshot)=>{
     refreshRealtimeDashboard();
 
 });
+
+setInterval(renderMovementReminder, 15 * 60 * 1000);
 
 /*======================================================
   DIRECTORY SHORTCUT

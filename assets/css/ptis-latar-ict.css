@@ -1,0 +1,29 @@
+/* eGerak PTIS KBB — latar ICT untuk halaman yang dipilih */
+body.ptis-ict-bg {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 90% 18%, #123349 0%, transparent 48%),
+              radial-gradient(ellipse at 8% 70%, #142744 0%, transparent 47%),
+              #0b1729;
+}
+body.ptis-ict-bg::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .26;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20320%22%20fill%3D%22none%22%3E%3Cg%20stroke%3D%22%2367d9dc%22%20stroke-width%3D%221.2%22%3E%3Cpath%20d%3D%22M0%2050h72l26%2026h78m-65%200v45l20%2020h37m192%2066h-79l-30-30h-67m67%200v-43l26-26h83M0%20263h70l24-24h62m142%2081v-58l20-20h42%22%2F%3E%3Ccircle%20cx%3D%22180%22%20cy%3D%2276%22%20r%3D%224%22%2F%3E%3Ccircle%20cx%3D%22172%22%20cy%3D%22141%22%20r%3D%224%22%2F%3E%3Ccircle%20cx%3D%22180%22%20cy%3D%22177%22%20r%3D%224%22%2F%3E%3Ccircle%20cx%3D%22160%22%20cy%3D%22239%22%20r%3D%224%22%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%22%23e1b453%22%3E%3Ccircle%20cx%3D%2272%22%20cy%3D%2250%22%20r%3D%222.5%22%2F%3E%3Ccircle%20cx%3D%22277%22%20cy%3D%22108%22%20r%3D%222.5%22%2F%3E%3Ccircle%20cx%3D%2294%22%20cy%3D%22239%22%20r%3D%222.5%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"),
+    linear-gradient(#7eb5df26 1px, transparent 1px),
+    linear-gradient(90deg, #7eb5df26 1px, transparent 1px);
+  background-size: 360px 320px, 36px 36px, 36px 36px;
+  -webkit-mask-image: linear-gradient(90deg, #000, #0005 24%, #0002 50%, #0005 76%, #000);
+  mask-image: linear-gradient(90deg, #000, #0005 24%, #0002 50%, #0005 76%, #000);
+}
+@media (max-width: 640px) {
+  body.ptis-ict-bg::after { opacity: .17; }
+}
+@media print {
+  body.ptis-ict-bg::after { display: none; }
+}
