@@ -1616,6 +1616,11 @@ let previousBodyOverflow = "";
 const statusDialog = document.getElementById("statusDetailsDialog");
 const statusSearch = document.getElementById("statusDetailsSearch");
 
+function statusUpdatedAtMillis(staff) {
+    const timestamp = staff.updatedAt?.toDate?.()?.getTime();
+    return Number.isFinite(timestamp) ? timestamp : -Infinity;
+}
+
 function renderStatusDetails() {
     if (!statusDialog?.open || !selectedStatusCard) return;
 
@@ -1640,9 +1645,12 @@ function renderStatusDetails() {
     const filtered = members.filter(staff =>
         [staff.nama, staff.zone, staff.currentLocation, staff.currentActivity]
             .join(" ").toLocaleLowerCase("ms-MY").includes(search)
-    ).sort((a, b) =>
-        String(a.nama || "").localeCompare(String(b.nama || ""), "ms")
-    );
+    ).sort((a, b) => {
+        const aTime = statusUpdatedAtMillis(a);
+        const bTime = statusUpdatedAtMillis(b);
+        if (aTime !== bTime) return bTime - aTime;
+        return String(a.nama || "").localeCompare(String(b.nama || ""), "ms-MY");
+    });
 
     document.getElementById("statusDetailsTitle").textContent = titles[selectedStatusCard];
     document.getElementById("statusDetailsCount").textContent =
