@@ -1,3 +1,4 @@
+import { indexMovementReminder, movementReminderFor } from "./movement-reminder.js";
 import { todayMY, activeLeave, hasLeaveRange, dateLabel } from "./leave-range.js";
 /*======================================================
  E-GERAK PTIS KBB V2
@@ -717,20 +718,9 @@ function renderTopMovement(data) {
  LOAD TOP MOVEMENT
 ======================================================*/
 
-const reminderIdentity = value => String(value ?? "").trim();
-const reminderText = value => reminderIdentity(value).replace(/\s+/g, " ").toLowerCase();
 let reminderStaffReady = false;
 let reminderRecordsReady = false;
-const reminderMovementTimes = new Map();
-const recordedUids = new Set();
-const recordedEmails = new Set();
-const legacyNames = new Set();
-
-function classifyReminderMovement(last, now) {
-    if (!Number.isFinite(last)) return "missing";
-    const days = Math.floor((now - last) / 86400000);
-    return days >= 3 ? "red" : days === 2 ? "amber" : null;
-}
+let reminderMovementIndex;
 
 function renderMovementReminder() {
     const grid = document.querySelector(".official-notice-grid");
@@ -743,15 +733,10 @@ function renderMovementReminder() {
     }
     const groups = {red: [], amber: [], missing: []};
     const now = Date.now();
+    const today = todayMY();
     for (const staff of staffCache) {
-        if (!staff.nama || (!staff.uid && !staff.email)) continue;
-        const last = Math.max(
-            reminderMovementTimes.get("uid:" + reminderIdentity(staff.uid)) ?? -Infinity,
-            reminderMovementTimes.get("email:" + reminderText(staff.email)) ?? -Infinity
-        );
-        const reference = Number.isFinite(last) ? last : (staff.createdAt?.toMillis?.() ?? -Infinity);
-        const group = classifyReminderMovement(reference, now);
-        if (group) groups[group].push({staff, days: Math.floor((now-reference)/86400000), never: !Number.isFinite(last)});
+        const item = movementReminderFor(staff, reminderMovementIndex, now, today);
+        if (item) groups[item.group].push({staff, ...item});
     }
     if (!panel) {
         panel = document.createElement("section");
@@ -787,7 +772,7 @@ function renderMovementReminder() {
     const content = panel.querySelector("[data-login-list]");
     const open = new Set(Array.from(content.querySelectorAll("details[open]"), node => node.dataset.group));
     const initial = !content.children.length;
-    const labels = {red:"3 hari atau lebih tiada kemas kini", amber:"2 hari tiada kemas kini", missing:"Tiada rekod pergerakan bertarikh"};
+    const labels = {red:"3 hari bekerja atau lebih tiada kemas kini", amber:"2 hari bekerja tiada kemas kini", missing:"Tiada rekod pergerakan bertarikh"};
     const fragment = document.createDocumentFragment();
     for (const group of ["red", "amber", "missing"]) {
         const entries = groups[group];
@@ -803,7 +788,7 @@ function renderMovementReminder() {
         for (const {staff,days,never} of entries) {
             const li = document.createElement("li");
             li.textContent = staff.nama + (staff.zone ? " · " + staff.zone : "") +
-                (group === "missing" ? "" : " · " + days + " hari" + (never ? " sejak didaftarkan" : ""));
+                (group === "missing" ? "" : " · " + days + " hari bekerja" + (never ? " sejak didaftarkan" : ""));
             ul.append(li);
         }
         details.append(summary,ul);
@@ -811,7 +796,7 @@ function renderMovementReminder() {
     }
     if (!fragment.childNodes.length) {
         const msg = document.createElement("p");
-        msg.textContent = "Tiada ahli tersenarai yang memerlukan peringatan log masuk.";
+        msg.textContent = "Tiada ahli tersenarai yang memerlukan peringatan pergerakan.";
         fragment.append(msg);
     }
     content.replaceChildren(fragment);
@@ -828,31 +813,8 @@ function currentStaffStatus(staff, today = todayMY()) {
 }
 onSnapshot(movementsRef, { includeMetadataChanges: true }, snapshot => {
     reminderRecordsReady = !snapshot.metadata.fromCache;
-    reminderMovementTimes.clear();
-    recordedUids.clear();
-    recordedEmails.clear();
-    legacyNames.clear();
-    for (const record of snapshot.docs) {
-        const row = record.data();
-        const uid = reminderIdentity(row.uid);
-        const email = reminderText(row.email);
-        const name = reminderText(row.name || row.nama);
-        let at = row.createdAt?.toMillis?.();
-        if (!Number.isFinite(at) && typeof row.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.date)) {
-            const clock = typeof row.time === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(row.time) ? row.time : "00:00";
-            const legacy = Date.parse(row.date + "T" + clock + ":00+08:00");
-            if (legacy <= Date.now()) at = legacy;
-        }
-        if (Number.isFinite(at)) {
-            for (const key of [uid && "uid:" + uid, email && "email:" + email]) {
-                if (key) reminderMovementTimes.set(key, Math.max(at, reminderMovementTimes.get(key) ?? -Infinity));
-            }
-        }
-        if (uid) recordedUids.add(uid);
-        if (email) recordedEmails.add(email);
-        if (!uid && !email && name) legacyNames.add(name);
-    }
-    scheduledLeave = snapshot.docs.map(doc => doc.data()).filter(hasLeaveRange);
+    reminderMovementIndex = indexMovementReminder(snapshot.docs.map(doc => doc.data()));
+    scheduledLeave = reminderMovementIndex.leave.filter(hasLeaveRange);
     const ranking = new Map();
     companionLookup = {};
 

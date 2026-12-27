@@ -1,3 +1,5 @@
+import { todayMY } from "./leave-range.js";
+import { indexMovementReminder, movementReminderFor } from "./movement-reminder.js";
 /*======================================================
  PTIS DIGITAL DIRECTORY
 ======================================================*/
@@ -935,7 +937,7 @@ Tiada Sekolah Seliaan
 
     return `
 
-<div class="bg-white rounded-3xl border border-slate-200 shadow-card hover:shadow-xl transition duration-300 overflow-hidden">
+<div data-movement-reminder-index="${staffData.indexOf(staff)}" class="bg-white rounded-3xl border border-slate-200 shadow-card hover:shadow-xl transition duration-300 overflow-hidden">
 
 <div class="p-6 text-center">
 
@@ -1043,6 +1045,7 @@ ${sekolahHTML}
 <div class="mt-5">
 
 ${getStatusBadge(staff.currentStatus)}
+<span data-movement-reminder-badge hidden></span>
 
 </div>
 
@@ -1199,6 +1202,7 @@ ${members.length} Ahli
     });
 
     container.innerHTML = html;
+    paintMovementReminders();
 
 }
 
@@ -1740,6 +1744,25 @@ function syncSidebar(){
 console.log("🔥 LOAD STAFF CODE REACHED");
 console.log("🔥 staffRef =", staffRef);
 
+
+let directoryMovementIndex;
+function paintMovementReminders() {
+    const now = Date.now(), today = todayMY();
+    for (const card of document.querySelectorAll("[data-movement-reminder-index]")) {
+        const staff = staffData[Number(card.dataset.movementReminderIndex)];
+        const badge = card.querySelector("[data-movement-reminder-badge]");
+        if (!badge || !staff) continue;
+        const reminder = movementReminderFor({...staff, uid: staff.uid ?? staff.id}, directoryMovementIndex, now, today);
+        const tone = reminder?.group === "amber" || reminder?.group === "red" ? reminder.group : "";
+        badge.hidden = !reminder;
+        badge.className = reminder ? "mt-2 block rounded-xl px-3 py-2 text-xs font-bold" : "";
+        badge.style.backgroundColor = tone === "amber" ? "#fff7df" : tone === "red" ? "#fff0f3" : "#f1f5f9";
+        badge.style.color = tone === "amber" ? "#854d0e" : tone === "red" ? "#9f1239" : "#334155";
+        badge.textContent = !reminder ? "" : reminder.group === "missing" ? "Tiada rekod pergerakan bertarikh" :
+            reminder.days + " hari bekerja " + (reminder.never ? "sejak didaftarkan" : "tanpa kemas kini");
+        card.style.borderTop = tone ? "3px solid " + (tone === "amber" ? "#e4ac39" : "#e75579") : "";
+    }
+}
 onSnapshot(
 
     staffRef,
@@ -1827,3 +1850,12 @@ if(directoryCard){
     );
 
 }
+
+onSnapshot(collection(db, "movements"), { includeMetadataChanges: true }, snapshot => {
+    directoryMovementIndex = snapshot.metadata.fromCache ? undefined : indexMovementReminder(snapshot.docs.map(doc => doc.data()));
+    paintMovementReminders();
+}, () => {
+    directoryMovementIndex = undefined;
+    paintMovementReminders();
+});
+setInterval(paintMovementReminders, 15 * 60 * 1000);
