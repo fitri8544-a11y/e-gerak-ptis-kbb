@@ -1,4 +1,4 @@
-import { todayMY, isDateKey, hasLeaveRange, activeLeave, dateLabel } from "./leave-range.js";
+import { todayMY, isDateKey, hasLeaveRange, activeLeave, dateLabel, memberOnLeave } from "./leave-range.js";
 /* =====================================================
    E-GERAK PTIS KBB V2
    Movement Manager V2
@@ -38,6 +38,7 @@ import {
     doc,
     getDoc,
     getDocs,
+    getDocsFromServer,
     writeBatch,
     deleteDoc,
     updateDoc
@@ -170,6 +171,9 @@ const MovementManager = {
             this.movementDate.addEventListener("change", () => {
                 end.min = this.movementDate.value;
                 if (!end.value || end.value < end.min) end.value = end.min;
+                if (this.companionSearch?.value) this.searchCompanions();
+                this.selectedCompanions = [];
+                this.renderSelectedCompanions();
             });
         }
         this.movementTime = document.getElementById("movementTime");
@@ -407,37 +411,30 @@ async loadCompanionUsers(){
    SEARCH COMPANION
 ====================================================== */
 
-searchCompanions(){
-
-    if(!this.companionSearch) return;
-
-    const keyword =
-    this.companionSearch.value
-    .trim()
-    .toLowerCase();
-
-    if(keyword===""){
-
-        this.companionList.innerHTML="";
-
-        this.companionList.classList.add("hidden");
-
-        return;
-
+async searchCompanions(){
+    if (!this.companionSearch || !this.companionList || this.companionSearch.disabled) return;
+    const keyword = this.companionSearch.value.trim().toLowerCase();
+    const date = this.movementDate.value;
+    const current = () => !this.companionSearch.disabled &&
+        this.companionSearch.value.trim().toLowerCase() === keyword && this.movementDate.value === date;
+    if (!keyword || !isDateKey(date)) return this.renderCompanionList([]);
+    try {
+        this.companionLeaveCheck ??= this.loadLeaveRecords();
+        const leave = await this.companionLeaveCheck;
+        if (!current()) return;
+        this.renderCompanionList(this.allUsers.filter(member =>
+            member.name.toLowerCase().includes(keyword) && !memberOnLeave(member, leave, date)));
+    } catch (error) {
+        this.companionLeaveCheck = null;
+        if (!current()) return;
+        this.companionList.textContent = "Semakan cuti tidak berjaya. Cuba carian semula.";
+        this.companionList.classList.remove("hidden");
     }
+},
 
-    const result =
-
-    this.allUsers.filter(user=>{
-
-        return user.name
-        .toLowerCase()
-        .includes(keyword);
-
-    });
-
-    this.renderCompanionList(result);
-
+async loadLeaveRecords(){
+    const snapshot = await getDocsFromServer(query(collection(db,"movements"), where("type","==","leave")));
+    return snapshot.docs.map(doc => doc.data());
 },
 
 /* ======================================================
@@ -468,13 +465,10 @@ renderCompanionList(users){
         item.className =
         "px-4 py-3 cursor-pointer hover:bg-white/10 border-b border-white/10 transition";
 
-        item.innerHTML = `
-
-            👤 ${user.name}
-
-        `;
+        item.textContent = "👤 " + user.name;
 
         item.onclick = ()=>{
+            if (this.companionSearch?.disabled) return;
 
             const exists =
 
@@ -566,6 +560,7 @@ renderSelectedCompanions(){
 },
 
     openModal(){
+        this.companionLeaveCheck = null;
 
         this.modal.classList.remove("hidden");
 
@@ -679,6 +674,24 @@ renderSelectedCompanions(){
     if (this.leaveEndGroup) this.leaveEndGroup.hidden = !isLeave;
     if (this.leaveDateLabel) this.leaveDateLabel.textContent = isLeave ? "Tarikh Mula" : "Tarikh";
     if (this.movementTime?.parentElement) this.movementTime.parentElement.hidden = isLeave;
+    if (this.movementActivity) {
+        this.movementActivity.disabled = isLeave;
+        if (isLeave) this.movementActivity.value = "";
+    }
+    const companionGroup = document.getElementById("companionGroup");
+    companionGroup?.classList.toggle("hidden", isLeave);
+    if (this.companionSearch) this.companionSearch.disabled = isLeave;
+    if (isLeave) {
+        this.selectedCompanions = [];
+        this.renderSelectedCompanions();
+        if (this.companionSearch) this.companionSearch.value = "";
+        this.renderCompanionList([]);
+        locationGroup?.classList.add("hidden");
+        activityGroup?.classList.add("hidden");
+        noteGroup?.classList.add("hidden");
+        if (container) container.replaceChildren();
+        return;
+    }
 
     if(!container) return;
 
@@ -799,7 +812,7 @@ validateForm(){
 
 async saveMovement(){
 
-    if(!this.validateForm()) return;
+    if(this.savingMovement || !this.validateForm()) return;
 
     const user = auth.currentUser;
 
@@ -862,9 +875,22 @@ async saveMovement(){
 
     };
 
+    this.savingMovement = true;
     this.showLoading();
 
     try{
+    if (!isLeave && movementData.companions.length) {
+        const leave = await this.loadLeaveRecords();
+        const blocked = movementData.companions.filter(member => memberOnLeave(member, leave, movementData.date));
+        if (blocked.length) {
+            alert("Rakan sedang bercuti pada tarikh pergerakan: " + blocked.map(member => member.name).join(", "));
+            this.selectedCompanions = this.selectedCompanions.filter(member => !memberOnLeave(member, leave, movementData.date));
+            this.renderSelectedCompanions();
+            this.companionLeaveCheck = Promise.resolve(leave);
+            this.searchCompanions();
+            return;
+        }
+    }
 
 
 
@@ -936,7 +962,7 @@ if(myStaffDoc){
    UPDATE RAKAN
 ================================ */
 
-for(const companion of this.selectedCompanions){
+for(const companion of movementData.companions){
 
     const companionStaffDoc =
     await getStaffDocByEmail(
@@ -1011,8 +1037,11 @@ await batch.commit();
 
     this.hideLoading();
 
-    alert("Ralat semasa menyimpan data.");
+    alert("Ralat semasa menyimpan data atau menyemak cuti rakan. Sila cuba lagi.");
 
+} finally {
+    this.savingMovement = false;
+    this.hideLoading();
 }
 
 },

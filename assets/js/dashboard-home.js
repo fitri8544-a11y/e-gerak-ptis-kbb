@@ -1,5 +1,5 @@
 import { indexMovementReminder, movementReminderFor } from "./movement-reminder.js";
-import { todayMY, activeLeave, hasLeaveRange, dateLabel } from "./leave-range.js";
+import { todayMY, activeLeave, hasLeaveRange, dateLabel, memberOnLeave } from "./leave-range.js";
 /*======================================================
  E-GERAK PTIS KBB V2
  HOME DASHBOARD
@@ -805,24 +805,22 @@ function renderMovementReminder() {
 let scheduledLeave = [];
 let leaveDay;
 function currentStaffStatus(staff, today = todayMY()) {
-    const email = String(staff.email || "").trim().toLowerCase();
-    const onLeave = scheduledLeave.some(row => activeLeave(row, today) &&
-        ((row.uid && row.uid === staff.uid) ||
-        (email && email === String(row.email || "").trim().toLowerCase())));
+    const onLeave = memberOnLeave(staff, scheduledLeave, today);
     return onLeave ? "leave" : String(staff.currentStatus || "").toLowerCase();
 }
 onSnapshot(movementsRef, { includeMetadataChanges: true }, snapshot => {
     reminderRecordsReady = !snapshot.metadata.fromCache;
     reminderMovementIndex = indexMovementReminder(snapshot.docs.map(doc => doc.data()));
-    scheduledLeave = reminderMovementIndex.leave.filter(hasLeaveRange);
+    scheduledLeave = reminderMovementIndex.leave;
     const ranking = new Map();
     companionLookup = {};
 
     snapshot.forEach(doc => {
         const data = doc.data();
 
-        if (Array.isArray(data.companions)) {
+        if (data.type !== "leave" && Array.isArray(data.companions)) {
             data.companions.forEach(companion => {
+                if (memberOnLeave(companion, scheduledLeave, todayMY()) || memberOnLeave(data, scheduledLeave, todayMY())) return;
                 companionLookup[companion.uid] = {
                     leaderName: data.name || "PTIS",
                     leaderUid: data.uid || "",
@@ -1639,8 +1637,10 @@ function renderStatusDetails() {
         addText(item, "p", [staff.role, staff.zone].filter(Boolean).join(" • ") || "—");
         const status = currentStaffStatus(staff);
         addText(item, "span", labels[status] || "Tidak diketahui", "status-detail-badge");
-        addText(item, "p", "Lokasi: " + (staff.currentLocation || "Tidak dinyatakan"));
-        addText(item, "p", "Aktiviti: " + (staff.currentActivity || "Tidak dinyatakan"));
+        if (status !== "leave") {
+            addText(item, "p", "Lokasi: " + (staff.currentLocation || "Tidak dinyatakan"));
+            addText(item, "p", "Aktiviti: " + (staff.currentActivity || "Tidak dinyatakan"));
+        }
         // Paparkan jenis cuti hanya jika tersedia pada rekod staff.
         if (status === "leave" && staff.leaveType) {
             addText(item, "p", "Jenis cuti: " + staff.leaveType);

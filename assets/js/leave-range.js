@@ -12,3 +12,12 @@ export const dateLabel = row => hasLeaveRange(row) && row.date !== row.endDate
     ? row.date + " – " + row.endDate : row.date || "-";
 export const overlaps = (row, start, end) => isDateKey(row.date) &&
     row.date <= end && (hasLeaveRange(row) ? row.endDate : row.date) >= start;
+
+export function memberOnLeave(member, rows, date) {
+    if (!isDateKey(date)) return false;
+    const uid = String(member.uid || member.id || "").trim();
+    const email = String(member.email || "").trim().toLowerCase();
+    return rows.some(row => row.type === "leave" && overlaps(row, date, date) &&
+        ((uid && uid === String(row.uid || "").trim()) ||
+        (email && email === String(row.email || "").trim().toLowerCase())));
+}
